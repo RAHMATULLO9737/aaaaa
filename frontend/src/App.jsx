@@ -1,4 +1,23 @@
 import React, { useEffect, useState } from 'react';
+import { Scissors, HeartPulse, Car, Smile, Dumbbell, Store, CalendarCheck, Wrench, Clock, PlusCircle,
+  Search, ChevronRight, ArrowLeft, LogOut } from 'lucide-react';
+
+// Servis turiga qarab belgi va rang
+function look(category = '') {
+  const c = category.toLowerCase();
+  if (/salon|go.zal|sartarosh/.test(c)) return [Scissors, 'pink'];
+  if (/stomat|tish/.test(c)) return [Smile, 'cyan'];
+  if (/klinik|shifo/.test(c)) return [HeartPulse, 'red'];
+  if (/avto/.test(c)) return [Car, 'blue'];
+  if (/fit|sport/.test(c)) return [Dumbbell, 'orange'];
+  return [Store, 'violet'];
+}
+function Badge({ category }) {
+  const [Icon, color] = look(category);
+  return <i className={'ico ' + color}><Icon size={28} /></i>;
+}
+const ICONS = { 'Servislar': Store, 'Bronlarim': CalendarCheck, 'Bronlar': CalendarCheck,
+  'Xizmatlar': Wrench, 'Bo‘sh vaqt': Clock, 'Yangi servis': PlusCircle };
 
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/$/, '');
 const tg = window.Telegram?.WebApp;
@@ -78,6 +97,8 @@ export default function App() {
   const [org, setOrg] = useState(null);
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState('');
+  const [date, setDate] = useState('');
+  const [cat, setCat] = useState('');
   const [msg, setMsg] = useState('');
   const role = session?.user.role;
 
@@ -100,7 +121,7 @@ export default function App() {
   async function openOrg(id) {
     try {
       const full = await req('/organizations/' + id);
-      setOrg(full); setPick(String(full.services[0]?.id || ''));
+      setOrg(full); setDate(''); setPick(String(full.services[0]?.id || ''));
     } catch (e) { setMsg(e.message); }
   }
   async function auth(v) {
@@ -116,9 +137,10 @@ export default function App() {
   const cancel = id => act(`/bookings/${id}/cancel`, null, 'Bron bekor qilindi');
   const toast = msg && <div className="toast" onClick={() => setMsg('')}>{msg} ✕</div>;
 
-  if (!session) return <main>
-    <h1>NewBron</h1>
-    <p>{register ? 'Yangi hisob yarating' : 'Hisobingizga kiring'}</p>
+  if (!session) return <main className="auth">
+    <div className="hero center"><i className="logo">N</i><h1>NewBron</h1>
+      <p>Salon, klinika va avtoservisga navbatsiz yoziling</p></div>
+    <h2>{register ? 'Ro‘yxatdan o‘tish' : 'Xush kelibsiz!'}</h2>
     <Form key={String(register)} onSend={auth} button={register ? 'Ro‘yxatdan o‘tish' : 'Kirish'}
       fields={[...(register ? [['full_name', 'Ism familiya'], ['phone', 'Telefon raqam', 'tel']] : []),
         ['email', 'Elektron pochta', 'email'], ['password', 'Parol', 'password']]} />
@@ -136,26 +158,40 @@ export default function App() {
   else if (v && role === 'customer' && org) {
     const slots = org.slots.filter(s => String(s.service_id) === pick);
     const days = [...new Set(slots.map(s => day(s.starts_at)))].slice(0, 7);
+    const current = days.includes(date) ? date : days[0];
     page = <>
-      <button className="link" onClick={() => setOrg(null)}>← Orqaga</button>
-      <h2>{org.name}</h2><Contact name={org.name} address={org.address} phone={org.phone} />
-      <h3>Xizmatni tanlang</h3>
+      <button className="link" onClick={() => setOrg(null)}><ArrowLeft size={20} /> Orqaga</button>
+      <div className={'hero ' + look(org.category)[1]}><small>{org.category}</small><h1>{org.name}</h1></div>
+      <div className="card"><Contact name={org.name} address={org.address} phone={org.phone} /></div>
+      <h3>1. Xizmatni tanlang</h3>
       {org.services.map(s => <button key={s.id} className={'card pick' + (pick === String(s.id) ? ' on' : '')}
-        onClick={() => setPick(String(s.id))}><b>{s.name}</b><span>{s.duration_minutes} daqiqa · {money(s.price)}</span></button>)}
-      {pick && !slots.length && <p className="empty">Bo‘sh vaqt yo‘q</p>}
-      {days.map(d => <div key={d}><h3>{d}</h3><div className="times">
-        {slots.filter(s => day(s.starts_at) === d).map(s => <Confirm key={s.id} label={time(s.starts_at)}
+        onClick={() => setPick(String(s.id))}><b>{s.name}</b>
+        <span>⏱ {s.duration_minutes} daqiqa</span><strong>{money(s.price)}</strong></button>)}
+      <h3>2. Kunni tanlang</h3>
+      <div className="chips">{days.map(d => <button key={d} className={d === current ? 'on' : ''}
+        onClick={() => setDate(d)}>{d}</button>)}</div>
+      {!slots.length && <p className="empty">Bo‘sh vaqt yo‘q</p>}
+      {!!slots.length && <h3>3. Vaqtni tanlang</h3>}
+      <div className="times">
+        {slots.filter(s => day(s.starts_at) === current).map(s => <Confirm key={s.id} label={time(s.starts_at)}
           onYes={async () => {
-            if (await act('/bookings', { slot_id: s.id }, 'Bron tasdiqlandi! Manzil va raqam quyida.')) { setOrg(null); setTab(1); }
+            if (await act('/bookings', { slot_id: s.id }, 'Bron tasdiqlandi!')) { setOrg(null); setTab(1); }
             else openOrg(org.id);
           }} />)}
-      </div></div>)}
+      </div>
     </>;
   } else if (v && role === 'customer') page = <>
-    <input placeholder="Qidirish…" value={query} onChange={e => setQuery(e.target.value)} />
-    {v.filter(o => `${o.name} ${o.category} ${o.address}`.toLowerCase().includes(query.toLowerCase()))
-      .map(o => <button className="card pick" key={o.id} onClick={() => openOrg(o.id)}>
-        <small>{o.category}</small><b>{o.name}</b><span>{o.address}</span></button>)}
+    <div className="hero"><h1>Vaqtingizni<br />band qiling</h1><p>{v.length} ta servis sizni kutmoqda</p></div>
+    <div className="search"><Search size={22} />
+      <input placeholder="Servis qidirish…" value={query} onChange={e => setQuery(e.target.value)} /></div>
+    <div className="chips">{['', ...new Set(v.map(o => o.category))].map(c =>
+      <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>{c || 'Hammasi'}</button>)}</div>
+    {v.filter(o => (!cat || o.category === cat) &&
+        `${o.name} ${o.category} ${o.address}`.toLowerCase().includes(query.toLowerCase()))
+      .map(o => <button className="card org" key={o.id} onClick={() => openOrg(o.id)}>
+        <Badge category={o.category} />
+        <div><b>{o.name}</b><small>{o.category}</small><small>📍 {o.address}</small></div>
+        <ChevronRight /></button>)}
   </>;
   else if (v && role === 'org_admin') page = [
     <Bookings list={v.bookings} admin cancel={cancel} />,
@@ -200,11 +236,15 @@ export default function App() {
   return <>
     <main>
       <header><div><small>{role === 'super_admin' ? 'Bosh admin' : role === 'org_admin' ? v?.name || 'Servis admini' : 'Xush kelibsiz'}</small>
-        <h2>{session.user.full_name}</h2></div><button className="link" onClick={logout}>Chiqish</button></header>
+        <h2>{session.user.full_name}</h2></div><button className="round" aria-label="Chiqish" onClick={logout}><LogOut size={22} /></button></header>
+      {v && role === 'org_admin' && <div className="stats">
+        <div><b>{v.bookings.filter(b => b.status === 'confirmed').length}</b><small>Faol bron</small></div>
+        <div><b>{v.services.length}</b><small>Xizmat</small></div>
+        <div><b>{v.slots.length}</b><small>Bo‘sh vaqt</small></div></div>}
       {page}
     </main>
     {toast}
-    <nav>{tabs.map((t, i) => <button key={t} className={tab === i ? 'on' : ''}
-      onClick={() => { setTab(i); setOrg(null); }}>{t}</button>)}</nav>
+    <nav>{tabs.map((t, i) => { const Icon = ICONS[t]; return <button key={t} className={tab === i ? 'on' : ''}
+      onClick={() => { setTab(i); setOrg(null); }}><Icon size={26} />{t}</button>; })}</nav>
   </>;
 }
