@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: newbron-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: {name: newbron-db, property: connectionString}
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SUPERADMIN_PASSWORD
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+databases:
+  - name: newbron-db
+    plan: free
