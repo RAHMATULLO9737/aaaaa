@@ -47,7 +47,7 @@ origins = [
         "http://localhost:5173"
     ).split(",")
 ]
-
+origins.append("https://dancing-sunshine-3271ec.netlify.app")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
